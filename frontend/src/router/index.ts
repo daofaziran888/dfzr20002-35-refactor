@@ -4,6 +4,7 @@ import Overview from '@/views/Overview.vue'
 import WorkbenchView from '@/views/WorkbenchView.vue'
 import BoothPipelineView from '@/views/BoothPipelineView.vue'
 import QuotaDashboardView from '@/views/QuotaDashboardView.vue'
+import FurniturePassageView from '@/views/FurniturePassageView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -11,6 +12,7 @@ const router = createRouter({
     { path: '/', name: 'overview', component: Overview },
     { path: '/pipeline', name: 'pipeline', component: BoothPipelineView },
     { path: '/dashboard', name: 'dashboard', component: QuotaDashboardView },
+    { path: '/furniture-passage', name: 'furniturePassage', component: FurniturePassageView },
     { path: '/:moduleKey', name: 'module', component: WorkbenchView, props: true },
   ],
 })

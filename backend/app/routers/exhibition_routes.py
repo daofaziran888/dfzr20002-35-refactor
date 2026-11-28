@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from app.services import exhibition
+from app.services import exhibition, passage
 
 exhibition_router = APIRouter(prefix="/api/exhibition", tags=["跨模块引擎"])
 
@@ -115,6 +115,80 @@ def dag_validate() -> dict:
 def safety_status(booth_no: str) -> dict:
     """展位安全巡检状态。"""
     return exhibition.check_safety_gate(booth_no)
+
+
+# ---------- 家具配置通行核验（家具配置 / 搭建进度两个入口共用） ----------
+
+@exhibition_router.get("/furniture/{booth_no}/passage")
+def furniture_passage_status(booth_no: str) -> dict:
+    """家具配置入口：通行单、车道、卸货位占位历史及外道释放去向。"""
+    return passage.passage_status(booth_no)
+
+
+@exhibition_router.post("/furniture/{booth_no}/entry")
+def furniture_confirm_entry(booth_no: str) -> dict:
+    """家具配置入口：现场确认进门，拆车道并生成通行核验回执。"""
+    result = passage.confirm_entry_for_booth(booth_no)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/furniture/ticket/{ticket_id}/entry")
+def furniture_ticket_entry(ticket_id: int) -> dict:
+    """按通行单办理通行核验（同一通行单重复调用幂等）。"""
+    result = passage.confirm_entry(ticket_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/furniture/ticket/{ticket_id}/return")
+def furniture_return_reservation(ticket_id: int) -> dict:
+    """把原预约发回：撤回不再运输的家具，只保留继续安装的展柜。"""
+    result = passage.return_original_reservation(ticket_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/furniture/reservation/{reservation_id}/withdraw")
+def furniture_withdraw_reservation(reservation_id: int) -> dict:
+    """撤回单个占位，让出实际不再使用的卸货位。"""
+    result = passage.withdraw_reservation(reservation_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["reason"])
+    return result
+
+
+@exhibition_router.get("/furniture/bay/{bay_no}")
+def furniture_loading_bay(bay_no: str) -> dict:
+    """卸货位占位：当前占位及历史占位（展位 / 家具 / 班组）。"""
+    result = passage.loading_bay_occupancy(bay_no)
+    if not result["ok"]:
+        raise HTTPException(status_code=404, detail=result["reason"])
+    return result
+
+
+@exhibition_router.post("/furniture/lane/{lane}/apply")
+def furniture_apply_lane(lane: str, group: str, booth_no: str = "", time_slot: str = "") -> dict:
+    """另一组申请某条车道：占用则等待原通行单缩减，空闲则取得新时段。"""
+    return passage.apply_lane(lane, group, booth_no=booth_no, time_slot=time_slot or None)
+
+
+@exhibition_router.get("/furniture/lane/{lane}")
+def furniture_lane_status(lane: str) -> dict:
+    """车道释放说明：外道究竟归谁使用 / 释放给了谁。"""
+    return passage.lane_release_explanation(lane)
+
+
+@exhibition_router.get("/advance/{node_id}/gate-plan")
+def construction_gate_plan(node_id: int) -> dict:
+    """搭建进度入口：复用通行核验回执安排门口作业。"""
+    plan = passage.construction_gate_plan(node_id)
+    if plan.get("required") and not plan.get("ok"):
+        raise HTTPException(status_code=400, detail=plan.get("reason"))
+    return plan
 
 
 # ---------- 跨模块关联查询路由 ----------

@@ -8,7 +8,7 @@ import copy
 import time
 from typing import Any
 
-from app.seed import SEED_ROWS
+from app.seed import SEED_ROWS, PASSAGE_SEED_ROWS
 
 
 class EventLog:
@@ -81,6 +81,14 @@ class MemoryStore:
                 self._id_counters[name] = max(int(row.get("id", 0)) for row in rows)
             else:
                 self._id_counters[name] = 0
+        # 家具通行核验的内部表：通行单、预约、卸货位（不进入 18 个业务模块清单）。
+        self._passage_tables: dict[str, list[dict[str, Any]]] = {
+            name: [dict(row) for row in rows] for name, rows in PASSAGE_SEED_ROWS.items()
+        }
+        self._passage_id_counters: dict[str, int] = {
+            name: (max(int(row.get("id", 0)) for row in rows) if rows else 0)
+            for name, rows in self._passage_tables.items()
+        }
         self.event_log = EventLog()
         # 索引：展位编号 → 展位记录
         self._booth_index: dict[str, dict[str, Any]] = {}
@@ -111,6 +119,24 @@ class MemoryStore:
             booth_no = str(row.get("遗留事项", ""))
             if booth_no:
                 self._booth_handover_index.setdefault(booth_no, []).append(row)
+
+    # ---------- 家具通行核验内部表 ----------
+
+    def passage_rows(self, table: str) -> list[dict[str, Any]]:
+        if table not in self._passage_tables:
+            self._passage_tables[table] = []
+        return self._passage_tables[table]
+
+    def passage_find(self, table: str, entry_id: int) -> dict[str, Any] | None:
+        for row in self.passage_rows(table):
+            if int(row.get("id", 0)) == entry_id:
+                return row
+        return None
+
+    def passage_next_id(self, table: str) -> int:
+        counter = self._passage_id_counters.get(table, 0) + 1
+        self._passage_id_counters[table] = counter
+        return counter
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)
